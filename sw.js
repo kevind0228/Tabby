@@ -1,6 +1,6 @@
 // Tabby service worker — makes the site installable and lets it open offline.
 // Bump CACHE when you want every phone to drop its old copy.
-const CACHE = 'tabby-v1';
+const CACHE = 'tabby-v2';
 const CORE = [
   '/',
   '/manifest.webmanifest',
