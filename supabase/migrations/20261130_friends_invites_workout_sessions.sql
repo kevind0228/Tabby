@@ -334,3 +334,6 @@ create policy "own sessions" on public.workout_sessions for all to authenticated
 drop trigger if exists workout_sessions_touch on public.workout_sessions;
 create trigger workout_sessions_touch before update on public.workout_sessions
   for each row execute function public.touch_updated_at();
+
+-- Only used inside the functions above; nobody calls it directly.
+revoke execute on function public.are_friends(uuid, uuid) from public, anon, authenticated;
