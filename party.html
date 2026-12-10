@@ -179,7 +179,7 @@ const STAND=13,FORK=9,SC_OUT=21;
 const T={start:['GO','Start — everyone begins here','#F4B740'],plus:['+','Green space — gain Treats','#CFEBDC'],minus:['−','Red space — lose Treats','#F9D3C4'],cur:['?','Curiosity card','#FFEDB8'],rac:['🦝','Raccoon — hire a heist','#E4D8C2'],gift:['🎁','Gift — share Treats, both get a bonus','#EBD9F0'],stand:['🐟','Fish Stand — buy a fish when you pass','#CBE2F4'],fork:['⤵','Fork — pay for the treadmill shortcut','#F4B740'],dbl:['×2','Double Treats — your mini-game pays double','#FFD7A8'],park:['+','Green space (the Fish Cart starts here)','#CFEBDC'],jog:['🏃','Treadmill shortcut','#B9A48E']};
 const GAMES={fishtoss:{name:'Fish Toss',emoji:'🐟',file:'games/fishtoss.html',how:'Flick fish into the bowl for 30 seconds.'},dash:{name:'Treadmill Dash',emoji:'🏃',file:'games/dash.html',how:'Keep Mochi running, jump the hurdles, stay ahead of the vacuum.'},combo:{name:'Combo Coach',emoji:'🥊',file:'games/combo.html',how:'Coach calls a combo. Repeat it from memory.'}};
 const COLORS=['#E86B47','#F4B740','#7D8A97','#5DB08A','#2F7FB8','#B07CC6','#D9B48A','#C9605B'];
-const ERR={not_member:'You’re not in this Clowder anymore.',week_over:'This week’s board is closed. A new one opens Sunday at 6am.',no_rolls:'No roll waiting. Finish a workout to get one.',turn_in_progress:'Finish your turn first.',no_tries_left:'That was your last try.',cant_afford:'Not enough Treats for that.',no_turn:'Your turn already ended.'};
+const ERR={no_open_try:'That try already ended.',not_game_time:'Your turn already moved on.',not_member:'You’re not in this Clowder anymore.',week_over:'This week’s board is closed. A new one opens Sunday at 6am.',no_rolls:'No roll waiting. Finish a workout to get one.',turn_in_progress:'Finish your turn first.',no_tries_left:'That was your last try.',cant_afford:'Not enough Treats for that.',no_turn:'Your turn already ended.'};
 
 let sb=null,S=null,busy=false,G={},col={},shown='',animPos=null,drawnW=0;
 
@@ -243,9 +243,9 @@ function drawBoard(){
     if(k==='plus'||k==='park')ic='+'+C.plus;if(k==='minus')ic='−'+C.minus;
     const fs=ic.length>2?t*.3:/\p{Extended_Pictographic}/u.test(ic)?t*.44:t*.4;
     return `<button class="tile ${k}" id="t${i}" aria-label="${m[1]}" data-i="${i}" style="left:${x-t/2}px;top:${y-t/2}px;width:${t}px;height:${t}px;background:${m[2]};font-size:${fs}px">${ic}${k==='stand'||k==='park'?`<small>${k==='stand'?'Stand':'Cart'}</small>`:''}</button>`}).join('');
-  $('#board').innerHTML=infield()+tiles+`<div class="cart" id="cartTok" title="Fish Cart">🛒</div>`+S.players.map(p=>`<div class="tok${p.me?' me':''}" id="k${p.user}" style="width:${t*.8}px;height:${t*.71}px">${cat(col[p.user])}</div>`).join('');
+  $('#board').innerHTML=infield()+tiles+`<div class="cart" id="cartTok" title="Fish Cart (moves around)">🐟</div>`+S.players.map(p=>`<div class="tok${p.me?' me':''}" id="k${p.user}" style="width:${t*.8}px;height:${t*.71}px">${cat(col[p.user])}</div>`).join('');
   $('#board').querySelectorAll('.tile').forEach(b=>b.onclick=()=>toast(T[MAP[+b.dataset.i]][1]));
-  $('#legend').innerHTML=['plus','minus','cur','rac','gift','dbl','stand'].map(k=>`<span>${T[k][0]==='+'?'+'+C.plus:T[k][0]==='−'?'−'+C.minus:T[k][0]} ${T[k][1].split(' — ')[0]}</span>`).join('')+'<span>🛒 Fish Cart (moves)</span><span>Tap any space for details</span>';
+  $('#legend').innerHTML=['plus','minus','cur','rac','gift','dbl','stand'].map(k=>`<span>${T[k][0]==='+'?'+'+C.plus:T[k][0]==='−'?'−'+C.minus:T[k][0]} ${T[k][1].split(' — ')[0]}</span>`).join('')+'<span>🐟 Fish Cart (moves around)</span><span>Tap any space for details</span>';
 }
 function place(){
   if(!G.pts)return;const {t}=G;
@@ -264,22 +264,23 @@ function fmtLeft(iso){const ms=new Date(iso)-Date.now();if(ms<=0)return 'closed'
   return d>=1?`${d} day${d>1?'s':''} ${h%24}h left`:h>=1?`${h}h ${Math.floor(ms%36e5/6e4)}m left`:`${Math.max(1,Math.floor(ms/6e4))}m left`}
 function render(){
   if(!S||!S.game){$('#sub').textContent=CNAME;return}
-  const g=S.game,m=S.me||{},done=g.status==='done';
-  $('#sub').textContent=`${CNAME} · Gym track · ${done?'week over':'ends Sun 5am · '+fmtLeft(g.deadline)}`;
+  const g=S.game,m=S.me||{},done=g.status==='done',closing=g.status==='closing';
+  $('#sub').textContent=`${CNAME} · Gym track · ${done||closing?'week over':'ends Sun 5am · '+fmtLeft(g.deadline)}`;
   const st=$('#status');st.hidden=false;
-  st.innerHTML=done?`🏁 <span>This week is over. <b>${esc(S.players.length&&g.results&&g.results[0]&&g.results[0].place?g.results[0].name+' won 👑':'No winner this time')}</b>. The new board opens Sunday at 6am.</span>`
+  st.innerHTML=closing?`🏁 <span><b>The week is over!</b> Results are revealed at 6am. 👀</span>`:done?`🏁 <span>This week is over. <b>${esc(S.players.length&&g.results&&g.results[0]&&g.results[0].place?g.results[0].name+' won 👑':'No winner this time')}</b>. The new board opens Sunday at 6am.</span>`
     :`<span>🎲 <b>${m.ready||0} roll${m.ready===1?'':'s'} ready</b> · ${m.workouts||0}/${m.goal||3} workouts this week · wallet 🐟 <b>${m.wallet||0}</b></span>`;
   const rd=(m.rolls_used||0)+(m.turn?0:1);
-  $('#lineup').innerHTML=(g.lineup||[]).map((k,i)=>`<span class="${!done&&((rd-1)%3)===i?'now':''}">Round ${i+1}${i===2?'+':''}: ${GAMES[k].emoji} ${GAMES[k].name}</span>`).join('');
+  $('#lineup').innerHTML=(g.lineup||[]).map((k,i)=>`<span class="${!done&&!closing&&((rd-1)%3)===i?'now':''}">Round ${i+1}${i===2?'+':''}: ${GAMES[k].emoji} ${GAMES[k].name}</span>`).join('');
   $('#crew').innerHTML=S.players.map(p=>`<button class="chip${p.me?' you':''}${p.playing?' turning':''}" data-id="${p.user}" aria-label="Find ${esc(p.name)} on the board">${g.crown===p.user?'<span class="tag" title="Last week’s winner">👑</span>':''}<span class="nm">${catSvg(p)}${esc(p.me?'You':p.name)}</span><div class="n">🐟 ${p.fish} · 🍪 ${p.treats}</div><div class="rolls">${p.rolls} roll${p.rolls===1?'':'s'}</div></button>`).join('');
   $('#crew').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const el=$('#k'+b.dataset.id);if(!el)return;const r=el.getBoundingClientRect();scrollTo({top:scrollY+r.top-innerHeight*.4,behavior:calm?'auto':'smooth'})});
   const rb=$('#rollBtn');
-  if(done){rb.disabled=false;rb.textContent='See the results';rb.onclick=results}
+  if(closing){rb.disabled=true;rb.textContent='Results at 6am 👀';rb.onclick=null}
+  else if(done){rb.disabled=false;rb.textContent='See the results';rb.onclick=results}
   else if(m.turn){rb.disabled=busy;rb.textContent='Continue your turn';rb.onclick=()=>run(resume)}
   else if(m.ready>0){rb.disabled=busy;rb.textContent=m.rolls_used+1===m.goal?'Golden roll! 🎲🎲🎲':'Roll the dice 🎲';rb.onclick=()=>run(roll)}
   else{rb.disabled=true;rb.textContent='Work out to get your next roll';rb.onclick=null}
   const base=m.pos>=24?SC_OUT:(m.pos||0),ahead=d=>(d-base+24)%24;
-  $('#meta').textContent=done?'':`Fish Stand ${ahead(STAND)} ahead · Fish Cart ${m.cart_bought?'bought ✓':ahead(g.cart)+' ahead'} · fish cost ${S.cfg.fishPrice} 🍪`;
+  $('#meta').textContent=done||closing?'':`Fish Stand ${ahead(STAND)} ahead · Fish Cart ${m.cart_bought?'bought ✓':ahead(g.cart)+' ahead'} · fish cost ${S.cfg.fishPrice} 🍪`;
   $('#log').innerHTML=S.events.length?S.events.map(e=>`<li class="${e.mine?'you':''}"><em>${new Date(e.at).toLocaleDateString([], {weekday:'short'})}</em><span>${esc(e.body)}</span></li>`).join(''):'<li><span>Nothing yet. Finish a workout and take the first turn!</span></li>';
   $('#wallet').innerHTML=`<span>Wallet 🐟 ${m.wallet||0}</span><span>Week of ${new Date(g.week+'T12:00').toLocaleDateString([], {month:'short',day:'numeric'})}</span>`;
   place();
@@ -324,7 +325,7 @@ async function notes(t){
   if(t.note&&changed('note'))toast(t.note);
   if(t.gave&&changed('gave'))toast(`🎁 You gifted ${t.gave} Treats`);
   if(t.bought&&changed('bought'))toast('+1 fish 🐟');
-  if(t.cartMoved&&changed('cartMoved'))toast('🛒 The Fish Cart rolled away to a new spot!');
+  if(t.cartMoved&&changed('cartMoved'))toast('🐟 The Fish Cart rolled away to a new spot!');
 }
 async function roll(){
   const t=await rpc('party_roll',{p_game:S.game.id});shown='';
@@ -344,7 +345,7 @@ async function play(t,done){
       ch.shortcut=await ask(`<h3>Fork on the track</h3><p>Hop on the treadmill for ${C.shortcutCost} Treats? It cuts across the gym and saves 6 spaces, but you’ll skip the Fish Stand.</p><p class="sub">You have ${p.treats} 🍪.</p>`,[{t:`Take the treadmill (−${C.shortcutCost} 🍪)`,v:true,c:'pri'},{t:'Stay on the track',v:false}]);
     }else if(t.stage==='buy'){
       const cart=t.src==='cart',nm=cart?'Fish Cart':'Fish Stand';
-      ch.buy=await ask(`<h3>${cart?'🛒':'🐟'} ${nm}</h3><p>Buy a fish for ${C.fishPrice} Treats? You have ${p.treats} 🍪.</p>${cart?'<p class="sub">The Cart sells 1 fish per person per week, then rolls away.</p>':''}`,[{t:`Buy a fish (−${C.fishPrice} 🍪)`,v:true,c:'pri'},{t:'Not now',v:false}]);
+      ch.buy=await ask(`<h3>🐟 ${nm}</h3><p>Buy a fish for ${C.fishPrice} Treats? You have ${p.treats} 🍪.</p>${cart?'<p class="sub">The Cart sells 1 fish per person per week, then rolls away.</p>':''}`,[{t:`Buy a fish (−${C.fishPrice} 🍪)`,v:true,c:'pri'},{t:'Not now',v:false}]);
     }else if(t.stage==='rac'){
       const others=S.players.filter(q=>!q.me);
       const sT=others.filter(v=>v.treats>0),bT=others.filter(v=>v.fish>0);
@@ -367,23 +368,24 @@ function playGame(key){return new Promise(res=>{const g=$('#game'),f=$('#gameFra
   const end=v=>{if(done)return;done=true;removeEventListener('message',onMsg);g.classList.remove('on');f.src='about:blank';res(v)};
   const onMsg=e=>{if(e.source===f.contentWindow&&e.data&&e.data.type==='tabbygame')end(Math.max(0,Math.round(+e.data.score||0)))};
   addEventListener('message',onMsg);$('#gameQuit').onclick=()=>end(0);
-  $('#gameNote').textContent=`${GAMES[key].name} · quitting still uses this try`;
+  $('#gameNote').textContent=`${GAMES[key].name} · this try counts even if you quit`;
   f.title=GAMES[key].name;f.src=GAMES[key].file+'#board';g.classList.add('on')})}
 async function gameTime(t){
   const key=t.game,G0=GAMES[key],C=S.cfg;
   for(;;){
-    const m=S.me,used=m.tries||0,left=C.tries-used,best=m.best;
+    const m=S.me,used=m.tries||0,left=C.tries-used,best=m.best!=null?m.best:(used>0?0:null);
     const medal=best==null?null:medalFor(key,best);
     const pays=medal?({gold:C.gameGold,silver:C.gameSilver,bronze:C.gameBronze,none:C.gameNone}[medal])*(m.dbl?2:1):0;
     const v=await ask(`<h3>${G0.emoji} Round ${t.round}: ${G0.name}</h3><p>${G0.how}</p>
       <div class="tries">${Array.from({length:C.tries},(_,i)=>`<i class="${i<used?'used':''}"></i>`).join('')}</div>
-      <p class="sub" style="text-align:center">${left} of ${C.tries} tries left · best score counts${m.dbl?' · <b>double Treats!</b>':''}</p>
+      <p class="sub" style="text-align:center">${left} of ${C.tries} tries left · best score counts · a try counts once you press Play${m.dbl?' · <b>double Treats!</b>':''}</p>
       ${best!=null?`<p style="text-align:center">Best: <b>${best}</b> <span class="medal m-${medal}">${medal==='none'?'no medal':medal}</span></p>`:''}
       <p class="sub" style="text-align:center">Gold ${C.gameGold} · Silver ${C.gameSilver} · Bronze ${C.gameBronze} · no medal ${C.gameNone} Treat${m.dbl?' (×2)':''}</p>`,
       [left>0?{t:used?`Try again (${left} left)`:`Play ${G0.name}`,v:'play',c:'pri'}:null,
        best!=null?{t:`Collect ${pays} 🍪 and end my turn`,v:'done',c:'ok'}:null,
        best==null?{t:'Let my cat play (bronze at best)',v:'cat'}:null].filter(Boolean));
-    if(v==='play'){const s=await playGame(key);const r=await rpc('party_game_try',{p_game:S.game.id,p_score:s});S.me.tries=r.tries;S.me.best=r.best;continue}
+    if(v==='play'){const st=await rpc('party_game_start',{p_game:S.game.id});S.me.tries=st.tries;S.me.best=st.best;
+      const s=await playGame(key);const r=await rpc('party_game_try',{p_game:S.game.id,p_score:s||0});S.me.tries=r.tries;S.me.best=r.best;continue}
     const r=await rpc('party_game_done',{p_game:S.game.id,p_cat:v==='cat'});
     toast(`${v==='cat'?'Your cat played':G0.name}: +${r.pay} 🍪`);
     return;

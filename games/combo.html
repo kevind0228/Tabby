@@ -375,6 +375,16 @@ if(location.hash.indexOf('#board')===0){
     const r=document.getElementById('result');if(r)r.hidden=false};
   const sk=document.getElementById('skip');if(sk)sk.hidden=true;
   document.querySelectorAll('.note').forEach(n=>{if(/test|Prototype|tries/i.test(n.textContent))n.hidden=true});
+  /* Leaving the app pauses the game; coming back shows a Paused screen until you tap. */
+  const _raf=window.requestAnimationFrame.bind(window);let paused=false,held=[];
+  window.requestAnimationFrame=cb=>{if(paused){held.push(cb);return 0}return _raf(cb)};
+  const pv=document.createElement('div');pv.setAttribute('role','button');pv.setAttribute('aria-label','Paused. Tap to keep playing');
+  pv.style.cssText='position:fixed;inset:0;z-index:99;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(44,33,25,.55);color:#fff;font:800 22px Fredoka,Nunito,sans-serif;text-align:center;cursor:pointer';
+  pv.innerHTML='<div style="font-size:44px">⏸</div><div>Paused</div><div style="font:700 16px Nunito,sans-serif;opacity:.9">Tap to keep playing</div>';
+  document.body.appendChild(pv);
+  const resume=e=>{if(e){e.preventDefault();e.stopPropagation()}paused=false;pv.style.display='none';const q=held;held=[];q.forEach(cb=>_raf(cb))};
+  pv.addEventListener('pointerdown',resume);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(state!=='menu'&&state!=='done')paused=true}else if(paused){pv.style.display='flex'}});
   const tn=document.getElementById('trynote');if(tn){tn.hidden=false;tn.textContent='Clowder Party · best of your 3 tries counts'}
 }
 }
