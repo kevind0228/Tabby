@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Fish Toss</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, cozy, one-thumb game
+   IDEA: a kitchen floor at feeding time — flick fish into Mochi's bowl
+   PICTURE: the game itself fills the screen; cat + sliding bowl up top, fish at your thumb
+   COLOUR and TYPE: Tabby cream, coral, mint; Fredoka for numbers, Nunito for text
+   LAYOUT: slim header (tries, best), full-height stage, overlay cards for start/results */
+:root{color-scheme:light dark;--bg:light-dark(#fff6ea,#231c19);--card:light-dark(#ffffff,#2f2622);--ink:light-dark(#3b2a24,#fbeee0);--soft:light-dark(#8a6f63,#c9b3a6);--coral:#ff7a6b;--mint:#58c9a4;--gold:#ffc93c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+h1,h2,.num{font-family:Fredoka,Nunito,sans-serif}
+button{font:800 17px Nunito,system-ui,sans-serif;min-height:48px;border:0;border-radius:16px;padding:0 20px;cursor:pointer;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;max-width:560px;width:100%;margin:0 auto}
+header h1{font-size:24px;margin:0;font-weight:700;flex:1}
+.pips{display:flex;gap:6px;align-items:center}
+.pip{width:14px;height:14px;border-radius:50%;background:var(--coral)}
+.pip.used{background:transparent;border:2px solid var(--soft);opacity:.5}
+.best{font-size:14px;color:var(--soft);white-space:nowrap}
+.best b{color:var(--ink);font-family:Fredoka,sans-serif;font-size:18px}
+</style>
+<header>
+  <h1>Fish Toss</h1>
+  <div class="pips" id="pips" aria-label="Tries left"></div>
+  <div class="best">Best <b id="best">0</b></div>
+</header>
+
+<style>
+.stage{position:relative;flex:1;max-width:560px;width:100%;margin:0 auto 10px;border-radius:24px;overflow:hidden;box-shadow:0 6px 24px rgba(60,30,20,.15)}
+@media(max-width:600px){.stage{border-radius:0;margin-bottom:0}}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(59,42,36,.35);transition:opacity .25s}
+.ov[hidden]{display:none}
+.card{background:var(--card);border-radius:24px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.card h2{margin:0 0 6px;font-size:30px;line-height:1.05}
+.card p{margin:0 0 14px;color:var(--soft)}
+.rules{text-align:left;margin:0 0 18px;padding:0;list-style:none;display:grid;gap:8px;font-size:15px}
+.rules li{display:flex;gap:10px;align-items:center}
+.dot{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px Fredoka,sans-serif;color:#3b2a24}
+.btns{display:grid;gap:10px}
+.go{background:var(--coral);color:#fff;font-size:19px}
+.alt{background:transparent;border:2px solid color-mix(in srgb,var(--soft) 40%,transparent)}
+.big{font-size:64px;font-weight:700;line-height:1;margin:6px 0}
+.medal{display:inline-flex;align-items:center;gap:8px;font-weight:800;padding:6px 14px;border-radius:99px;margin-bottom:12px}
+.ladder{display:flex;justify-content:center;gap:14px;font-size:13px;color:var(--soft);margin-bottom:16px}
+.ladder span b{font-family:Fredoka,sans-serif;color:var(--ink)}
+.note{font-size:12px;color:var(--soft);margin-top:12px}
+</style>
+<main class="stage" id="stage">
+  <canvas id="c" aria-label="Fish Toss game area"></canvas>
+
+  <div class="ov" id="menu">
+    <div class="card">
+      <h2>Fish Toss</h2>
+      <p>Mochi's hungry. 30 seconds. Feed the cat.</p>
+      <ul class="rules">
+        <li><span class="dot" style="background:#9fd3f5">↑</span>Flick a fish up toward the bowl</li>
+        <li><span class="dot" style="background:var(--gold)">3</span>Golden fish are worth 3</li>
+        <li><span class="dot" style="background:var(--mint)">×2</span>3 in a row = Hot paws, double points</li>
+      </ul>
+      <div class="btns">
+        <button class="go" id="play">Play</button>
+        <button class="alt" id="skip">Skip, let Mochi play</button>
+      </div>
+      <div class="note" id="trynote"></div>
+    </div>
+  </div>
+
+  <div class="ov" id="result" hidden>
+    <div class="card">
+      <p id="rTitle" style="margin:0;font-weight:800;color:var(--ink)">Time's up!</p>
+      <div class="big num" id="rScore">0</div>
+      <div class="medal" id="rMedal"></div>
+      <p id="rLine"></p>
+      <div class="ladder" id="ladder"></div>
+      <div class="btns" id="rBtns"></div>
+      <div class="note">Prototype: medal scores are test numbers.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const TEST=true,GAME=30,TRIES=3,MED=[['Gold',30,'#ffc93c'],['Silver',20,'#cfd8dc'],['Bronze',10,'#e0a370']];
+// Board mode: opened from Clowder Party as the after-workout game. One round, then the medal goes back to the board.
+const BOARD=location.hash==='#board';
+let W=360,H=600;
+function size(){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(()=>{size();bgC=null});ro.observe(cv);size();
+
+// saved per-day tries (test only — the real one lives on the server)
+const today=new Date().toLocaleDateString('en-CA');
+let save={day:today,used:0,best:0};
+try{const s=JSON.parse(localStorage.getItem('fishtoss')||'null');if(s&&s.day===today)save=s}catch(e){}
+function store(){try{localStorage.setItem('fishtoss',JSON.stringify(save))}catch(e){}}
+function hud(){$('pips').innerHTML=BOARD?'':Array.from({length:TRIES},(_,i)=>`<span class="pip${!TEST&&i<save.used?' used':''}"></span>`).join('');$('best').textContent=save.best;
+  const left=TEST?TRIES:TRIES-save.used;$('trynote').textContent=BOARD?'One round · your medal pays Treats on the board':TEST?'Test mode: unlimited tries (the real game gives 3 a day)':left>0?`${left} of ${TRIES} tries left today · best score counts`:'No tries left today';
+  $('play').disabled=$('skip').disabled=left<=0;$('play').style.opacity=$('skip').style.opacity=left>0?1:.45}
+if(BOARD)$('skip').hidden=true;
+hud();
+
+let state='menu',score=0,timeLeft=GAME,streak=0,hits=0,throws=0,phase=0,catJoy=0,catSad=0,fishN=0,hint=1;
+let ready=null,flying=[],pops=[],drag=null,clock=0;
+const bowl={x:0,y:0,w:62};
+
+function newFish(){fishN++;ready={x:W/2,y:H*.84,golden:fishN%6===0,born:clock}}
+function start(){if(!TEST&&save.used>=TRIES)return;if(!TEST)save.used++;store();hud();
+  score=0;timeLeft=GAME;streak=0;hits=0;throws=0;phase=0;fishN=0;flying=[];pops=[];hint=1;state='play';newFish();
+  $('menu').hidden=true;$('result').hidden=true}
+function medalFor(s){return MED.find(m=>s>=m[1])}
+function finish(s,byCat){state='done';const isBest=s>save.best;if(isBest)save.best=s;store();hud();
+  const m=medalFor(s);$('rTitle').textContent=byCat?'Mochi played for you':'Time\'s up!';$('rScore').textContent=s;
+  $('rMedal').style.background=m?m[2]:'transparent';$('rMedal').style.color='#3b2a24';$('rMedal').textContent=m?m[0]+' medal':'No medal yet';
+  $('rLine').textContent=byCat?'Mochi does okay, but only you can go for silver or gold.':`${hits} of ${throws} fish landed${isBest?' · new best!':''}`;
+  $('ladder').innerHTML=MED.slice().reverse().map(x=>`<span>${x[0]} <b>${x[1]}</b></span>`).join('');
+  const left=TEST?TRIES:TRIES-save.used;
+  if(BOARD){$('rBtns').innerHTML=`<button class="go" id="back">Collect Treats →</button>`;
+    $('back').onclick=()=>{try{parent.postMessage({type:'fishtoss',score:s,medal:m?m[0].toLowerCase():'none'},'*')}catch(e){}};
+    $('result').hidden=false;return}
+  $('rBtns').innerHTML=TEST?`<button class="go" id="again">Play again</button><button class="alt" id="menuBtn">Menu</button>`:left>0?`<button class="go" id="again">Try again (${left} left)</button>`:`<button class="alt" id="reset">Reset tries (test only)</button>`;
+  const a=$('again'),r=$('reset'),mb=$('menuBtn');if(a)a.onclick=start;if(mb)mb.onclick=()=>{$('result').hidden=true;$('menu').hidden=false;state='menu'};if(r)r.onclick=()=>{save.used=0;store();hud();$('result').hidden=true;$('menu').hidden=false;state='menu'};
+  $('result').hidden=false}
+$('play').onclick=start;
+$('skip').onclick=()=>{if(!TEST&&save.used>=TRIES)return;if(!TEST)save.used++;store();$('menu').hidden=true;finish(4+Math.floor(Math.random()*7),true)};
+
+// input: drag the fish, flick upward
+function pt(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,t:performance.now()}}
+cv.addEventListener('pointerdown',e=>{if(state!=='play'||!ready)return;const p=pt(e);if(p.y<H*.45)return;drag={pts:[p]};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e);drag.pts.push(p);if(drag.pts.length>12)drag.pts.shift();
+  ready.x=Math.max(30,Math.min(W-30,p.x));ready.y=Math.max(H*.6,Math.min(H-40,p.y))});
+function release(){if(!drag||!ready){drag=null;return}const ps=drag.pts,now=ps[ps.length-1].t;drag=null;
+  const old=ps.find(p=>now-p.t<=90)||ps[0],last=ps[ps.length-1],dt=Math.max(16,last.t-old.t)/1000;
+  const vx=(last.x-old.x)/dt,vy=(last.y-old.y)/dt;
+  if(vy>-350){ready.x=W/2;ready.y=H*.84;return} // not a flick — snap back
+  const sp=-vy,dist=3.3*Math.pow(sp,.6)*(H/680),x1=ready.x+(vx/sp)*dist*.7,y1=Math.max(H*.06,ready.y-dist);
+  flying.push({x0:ready.x,y0:ready.y,x1,y1,p:0,dur:.55,golden:ready.golden,spin:vx/900,arc:50+Math.abs(ready.y-y1)*.25,fall:0});
+  throws++;hint=0;ready=null;setTimeout(()=>{if(state==='play')newFish()},220)}
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',()=>{drag=null;if(ready){ready.x=W/2;ready.y=H*.84}});
+
+function pop(x,y,txt,col){pops.push({x,y,txt,col,a:1})}
+function land(f){const dx=f.x1-bowl.x,dy=f.y1-bowl.y,hw=bowl.w*.85;
+  if(Math.abs(dx)<hw&&Math.abs(dy)<42){streak++;hits++;const mult=streak>=3?2:1,pts=(f.golden?3:1)*mult;score+=pts;catJoy=.9;f.done=1;
+    pop(bowl.x,bowl.y-70,'+'+pts,f.golden?'#e0a000':'#ff7a6b');pop(bowl.x+48,bowl.y-120,'♥','#ff8fa3');if(streak===3)pop(bowl.x,bowl.y-100,'Hot paws!','#2fa882');
+    try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}}
+  else{const close=Math.abs(dx)<hw*1.5&&Math.abs(dy)<50;streak=0;catSad=.6;f.fall=1;f.vy=-120;f.vx=dx>0?90:-90;
+    pop(f.x1,f.y1-30,close?'So close!':'Miss',close?'#ff7a6b':'#8a6f63')}}
+
+// drawing
+function fishShape(x,y,s,rot,gold){ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s,s);
+  ctx.fillStyle=gold?'#ffc93c':'#6fb6ea';ctx.strokeStyle='#3b2a24';ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(30,-11);ctx.lineTo(30,11);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.ellipse(0,0,22,12,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle=gold?'#fff1b8':'#bfe2fa';ctx.beginPath();ctx.ellipse(-3,4,12,4,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#3b2a24';ctx.beginPath();ctx.arc(-12,-3,2.4,0,Math.PI*2);ctx.fill();
+  if(gold){ctx.fillStyle='#fff';const tw=.6+.4*Math.sin(clock*8);ctx.globalAlpha=tw;star(-4,-18,5);star(14,-14,3);ctx.globalAlpha=1}
+  ctx.restore()}
+function star(x,y,r){ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?r*.35:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.fill()}
+let bgC=null;
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+function makeBG(){const d=Math.min(2,window.devicePixelRatio||1),o=document.createElement('canvas');o.width=W*d;o.height=H*d;
+  const c=o.getContext('2d');c.setTransform(d,0,0,d,0,0);c.lineJoin=c.lineCap='round';const ink='#5a3f36',fy=H*.27;
+  // warm wall with polka dots
+  const wg=c.createLinearGradient(0,0,0,fy);wg.addColorStop(0,'#ffe2c8');wg.addColorStop(1,'#fff0e0');c.fillStyle=wg;c.fillRect(0,0,W,fy);
+  c.fillStyle='rgba(255,150,120,.22)';for(let y=16,r=0;y<fy-14;y+=24,r++)for(let x=r%2?12:0;x<W+12;x+=24){c.beginPath();c.arc(x,y,2.4,0,7);c.fill()}
+  // window with sky, sun, clouds and curtains
+  const ww=Math.min(130,W*.28),wh=fy*.6,wx=W/2-ww/2,wy=fy*.16;
+  const sg=c.createLinearGradient(0,wy,0,wy+wh);sg.addColorStop(0,'#9fdcff');sg.addColorStop(1,'#e9f8ff');
+  rr(c,wx,wy,ww,wh,10);c.fillStyle=sg;c.fill();
+  c.save();rr(c,wx,wy,ww,wh,10);c.clip();
+  c.fillStyle='#ffd45e';c.beginPath();c.arc(wx+ww*.74,wy+wh*.36,Math.min(14,wh*.2),0,7);c.fill();
+  c.fillStyle='#fff';for(const [cx,cy,s] of [[.28,.42,1],[.62,.72,.8]]){const X=wx+ww*cx,Y=wy+wh*cy;c.beginPath();c.arc(X,Y,9*s,0,7);c.arc(X+11*s,Y-5*s,11*s,0,7);c.arc(X+23*s,Y,9*s,0,7);c.rect(X,Y-2,23*s,11*s);c.fill()}
+  c.fillStyle='#8fd9a8';c.beginPath();c.ellipse(wx+ww*.3,wy+wh+6,ww*.5,wh*.28,0,0,7);c.ellipse(wx+ww*.85,wy+wh+8,ww*.4,wh*.24,0,0,7);c.fill();
+  c.restore();
+  c.strokeStyle='#fffaf3';c.lineWidth=6;rr(c,wx,wy,ww,wh,10);c.stroke();c.beginPath();c.moveTo(wx+ww/2,wy);c.lineTo(wx+ww/2,wy+wh);c.stroke();
+  c.strokeStyle=ink;c.lineWidth=2;rr(c,wx-3,wy-3,ww+6,wh+6,12);c.stroke();
+  c.fillStyle='#e7a978';rr(c,wx-10,wy+wh+3,ww+20,7,4);c.fill();c.stroke();
+  c.strokeStyle='#c98a5a';c.lineWidth=3;c.beginPath();c.moveTo(wx-22,wy-10);c.lineTo(wx+ww+22,wy-10);c.stroke();
+  c.fillStyle='#ff8f80';c.strokeStyle=ink;c.lineWidth=2;
+  for(const s of[0,1]){const x=s?wx+ww+20:wx-20,dir=s?-1:1;c.beginPath();c.moveTo(x,wy-10);c.lineTo(x+dir*26,wy-10);
+    c.quadraticCurveTo(x+dir*8,wy+wh*.45,x+dir*16,wy+wh+4);c.lineTo(x,wy+wh+4);c.closePath();c.fill();c.stroke();
+    c.fillStyle='#ffd45e';c.beginPath();c.arc(x+dir*9,wy+wh*.5,3.5,0,7);c.fill();c.fillStyle='#ff8f80'}
+  // shelf with a plant and a treat jar
+  const sw=Math.min(100,W*.24),sx=W-sw-W*.04,sy=fy*.68;
+  c.fillStyle='#d99a68';rr(c,sx,sy,sw,8,4);c.fill();c.stroke();
+  c.fillStyle='#b97a4c';for(const b of[.18,.82]){c.fillRect(sx+sw*b-3,sy+8,6,10)}
+  const px=sx+sw*.26;c.fillStyle='#58c9a4';
+  for(const [a,l] of [[-.9,26],[-.3,30],[.4,27],[1,22]]){c.save();c.translate(px,sy-14);c.rotate(a);c.beginPath();c.ellipse(0,-l/2,6,l/2,0,0,7);c.fill();c.stroke();c.restore()}
+  c.fillStyle='#ff7a6b';c.beginPath();c.moveTo(px-13,sy-18);c.lineTo(px+13,sy-18);c.lineTo(px+9,sy);c.lineTo(px-9,sy);c.closePath();c.fill();c.stroke();
+  const jx=sx+sw*.62;c.fillStyle='rgba(255,255,255,.7)';rr(c,jx,sy-30,28,30,7);c.fill();c.stroke();
+  c.fillStyle='#ffd45e';rr(c,jx+2,sy-36,24,7,3);c.fill();c.stroke();
+  c.fillStyle='#ffb1bd';c.beginPath();c.ellipse(jx+14,sy-13,8,5,0,0,7);c.fill();
+  // baseboard
+  c.fillStyle='#fffaf3';c.fillRect(0,fy-9,W,9);c.strokeStyle='rgba(90,63,54,.35)';c.lineWidth=1.5;c.beginPath();c.moveTo(0,fy);c.lineTo(W,fy);c.stroke();
+  // honey wood floor with staggered planks
+  const fg=c.createLinearGradient(0,fy,0,H);fg.addColorStop(0,'#f6d2a8');fg.addColorStop(1,'#e8b07e');c.fillStyle=fg;c.fillRect(0,fy,W,H-fy);
+  c.strokeStyle='rgba(140,80,40,.18)';c.lineWidth=1.5;let prev=fy;
+  for(let i=1;i<=10;i++){const y=fy+(H-fy)*(i/10)**1.35;c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();
+    const sc=.55+.9*((prev+y)/2-fy)/(H-fy),sp=120*sc,off=(i%2)*sp/2;
+    for(let x=W/2-Math.ceil(W/sp)*sp+off;x<W;x+=sp){c.beginPath();c.moveTo(x,prev+1);c.lineTo(x,y-1);c.stroke()}prev=y}
+  // sunlight patch from the window
+  c.fillStyle='rgba(255,250,225,.35)';c.beginPath();c.moveTo(wx,fy);c.lineTo(wx+ww,fy);c.lineTo(wx+ww*1.5,fy+(H-fy)*.32);c.lineTo(wx+ww*.3,fy+(H-fy)*.32);c.closePath();c.fill();
+  // round mint rug where the fish wait
+  const rx=Math.min(W*.44,185),ry=56,ry0=H*.85;
+  c.fillStyle='rgba(120,70,40,.12)';c.beginPath();c.ellipse(W/2,ry0+5,rx,ry,0,0,7);c.fill();
+  c.fillStyle='#8fd9bd';c.beginPath();c.ellipse(W/2,ry0,rx,ry,0,0,7);c.fill();
+  c.fillStyle='#b5ead5';c.beginPath();c.ellipse(W/2,ry0,rx*.78,ry*.72,0,0,7);c.fill();
+  c.strokeStyle='#fff';c.lineWidth=2;c.setLineDash([6,6]);c.beginPath();c.ellipse(W/2,ry0,rx*.9,ry*.86,0,0,7);c.stroke();c.setLineDash([]);
+  c.strokeStyle='#ff9a8a';c.lineWidth=3;c.beginPath();c.ellipse(W/2,ry0,rx*.55,ry*.5,0,0,7);c.stroke();
+  // soft vignette
+  const vg=c.createRadialGradient(W/2,H*.5,Math.min(W,H)*.35,W/2,H*.5,Math.max(W,H)*.75);vg.addColorStop(0,'rgba(90,50,30,0)');vg.addColorStop(1,'rgba(90,50,30,.18)');c.fillStyle=vg;c.fillRect(0,0,W,H);
+  bgC=o}
+function bg(){if(!bgC||bgC.width!==Math.round(W*Math.min(2,window.devicePixelRatio||1)))makeBG();ctx.drawImage(bgC,0,0,W,H);
+  ctx.fillStyle='rgba(90,50,30,.16)';ctx.beginPath();ctx.ellipse(bowl.x,bowl.y+24,bowl.w+8,11,0,0,7);ctx.fill()}
+function cat(x,y){const ink='#5a3f36',fur='#fbe6cc',stripe='#efb98c',pink='#ffb1bd';
+  const bob=Math.sin(clock*3)*1.5+(catJoy>0?-Math.abs(Math.sin(clock*14))*5:0),tilt=catSad>0?-.08:Math.sin(clock*1.3)*.04;
+  ctx.lineJoin=ctx.lineCap='round';
+  // swishing tail (wags fast when happy)
+  const sw=Math.sin(clock*2.2)*12+(catJoy>0?Math.sin(clock*20)*10:0);
+  ctx.beginPath();ctx.moveTo(x+30,y-10);ctx.quadraticCurveTo(x+76,y-24,x+60+sw,y-72);
+  ctx.strokeStyle=ink;ctx.lineWidth=14;ctx.stroke();ctx.strokeStyle=fur;ctx.lineWidth=9;ctx.stroke();
+  ctx.strokeStyle=stripe;ctx.lineWidth=9;ctx.setLineDash([5,9]);ctx.stroke();ctx.setLineDash([]);
+  // round little body
+  ctx.strokeStyle=ink;ctx.lineWidth=2.6;ctx.fillStyle=fur;
+  ctx.beginPath();ctx.ellipse(x,y-16,40,34,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.save();ctx.translate(x,y-58+bob);ctx.rotate(tilt);
+  // soft rounded ears
+  for(const s of[-1,1]){ctx.fillStyle=fur;ctx.beginPath();ctx.moveTo(s*12,-28);ctx.arcTo(s*36,-62,s*46,-10,9);ctx.lineTo(s*46,-10);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=pink;ctx.beginPath();ctx.moveTo(s*20,-26);ctx.arcTo(s*35,-50,s*40,-16,6);ctx.lineTo(s*40,-16);ctx.closePath();ctx.fill()}
+  // big squishy head
+  ctx.fillStyle=fur;ctx.beginPath();ctx.ellipse(0,0,50,39,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.strokeStyle=stripe;ctx.lineWidth=4;for(const o of[-9,0,9]){ctx.beginPath();ctx.moveTo(o,-37);ctx.lineTo(o*.8,-27+Math.abs(o)*.4);ctx.stroke()}
+  // blush
+  ctx.fillStyle=pink;ctx.globalAlpha=.6;ctx.beginPath();ctx.ellipse(-30,12,9,5.5,0,0,7);ctx.ellipse(30,12,9,5.5,0,0,7);ctx.fill();ctx.globalAlpha=1;
+  // eyes: big and shiny, follow the fish, blink now and then
+  ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=2.8;
+  const look=Math.max(-3,Math.min(3,((flying[0]?flying[0].x1:ready?ready.x:x)-x)/40)),blink=clock%4<.13;
+  for(const s of[-1,1]){const ex=s*18,ey=3;
+    if(catJoy>0){ctx.beginPath();ctx.arc(ex,ey+5,7,Math.PI*1.15,Math.PI*1.85);ctx.stroke()}
+    else if(catSad>0){ctx.beginPath();ctx.moveTo(ex-s*6,ey-5);ctx.lineTo(ex+s*3,ey);ctx.lineTo(ex-s*6,ey+5);ctx.stroke()}
+    else if(blink){ctx.beginPath();ctx.arc(ex,ey-1,6,Math.PI*.15,Math.PI*.85);ctx.stroke()}
+    else{ctx.beginPath();ctx.ellipse(ex+look,ey,7,8.5,0,0,7);ctx.fill();ctx.fillStyle='#fff';
+      ctx.beginPath();ctx.arc(ex+look-2.4,ey-3,2.8,0,7);ctx.arc(ex+look+2.6,ey+3.2,1.3,0,7);ctx.fill();ctx.fillStyle=ink}}
+  // tiny nose + mouth
+  ctx.fillStyle='#ff8f9a';ctx.beginPath();ctx.ellipse(0,12,4,2.8,0,0,7);ctx.fill();
+  ctx.lineWidth=2.2;ctx.beginPath();
+  if(catJoy>0){ctx.moveTo(-6,16);ctx.quadraticCurveTo(0,26,6,16);ctx.closePath();ctx.fillStyle='#ff7f8f';ctx.fill();ctx.stroke()}
+  else{ctx.moveTo(-7,16);ctx.quadraticCurveTo(-3.5,20,0,15.5);ctx.quadraticCurveTo(3.5,20,7,16);ctx.stroke()}
+  // short soft whiskers
+  ctx.lineWidth=1.4;ctx.globalAlpha=.55;for(const s of[-1,1])for(const o of[-2,4]){ctx.beginPath();ctx.moveTo(s*40,8+o);ctx.lineTo(s*56,5+o*1.5);ctx.stroke()}
+  ctx.globalAlpha=1;ctx.restore()}
+function bowlDraw(x,y,front){const w=bowl.w;ctx.strokeStyle='#3b2a24';ctx.lineWidth=3;
+  if(!front){ctx.fillStyle='#b9473b';ctx.beginPath();ctx.ellipse(x,y,w,16,0,0,Math.PI*2);ctx.fill();ctx.stroke();return}
+  ctx.fillStyle='#ff7a6b';ctx.beginPath();ctx.moveTo(x-w,y);ctx.bezierCurveTo(x-w+4,y+34,x+w-4,y+34,x+w,y);ctx.ellipse(x,y,w,16,0,0,Math.PI);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fff';ctx.globalAlpha=.9;ctx.beginPath();const hx=x,hy=y+20;ctx.moveTo(hx,hy+5);ctx.bezierCurveTo(hx-9,hy-1,hx-5,hy-8,hx,hy-3);ctx.bezierCurveTo(hx+5,hy-8,hx+9,hy-1,hx,hy+5);ctx.fill();ctx.globalAlpha=1;
+  ctx.strokeStyle='#5a3f36';ctx.lineWidth=2.6;
+  for(const s of[-1,1]){const px=x+s*(w-16),py=y-11;ctx.fillStyle='#fbe6cc';ctx.beginPath();ctx.ellipse(px,py,13,9,0,0,7);ctx.fill();ctx.stroke();
+    ctx.lineWidth=1.8;for(const o of[-4,4]){ctx.beginPath();ctx.moveTo(px+o,py+3);ctx.lineTo(px+o,py+8);ctx.stroke()}ctx.lineWidth=2.6}}
+function hudDraw(){ctx.fillStyle='rgba(255,250,243,.85)';rr(ctx,10,10,86,68,16);ctx.fill();rr(ctx,W-Math.min(90,W*.22)-28,10,Math.min(90,W*.22)+18,68,16);ctx.fill();ctx.fillStyle='#3b2a24';ctx.font='700 40px Fredoka, sans-serif';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(score,18,14);
+  ctx.font='800 13px Nunito, sans-serif';ctx.fillStyle='#8a6f63';ctx.fillText('SCORE'.toLowerCase(),20,58);
+  ctx.textAlign='right';ctx.font='700 28px Fredoka, sans-serif';ctx.fillStyle=timeLeft<6?'#e2483a':'#3b2a24';ctx.fillText(Math.ceil(Math.max(0,timeLeft))+'s',W-18,18);
+  const bw=Math.min(90,W*.22);ctx.fillStyle='rgba(59,42,36,.12)';ctx.fillRect(W-18-bw,56,bw,8);ctx.fillStyle=timeLeft<6?'#e2483a':'#58c9a4';ctx.fillRect(W-18-bw,56,bw*Math.max(0,timeLeft)/GAME,8);
+  if(streak>=3){ctx.fillStyle='#2fa882';rr(ctx,W/2-62,12,124,32,16);ctx.fill();ctx.textAlign='center';ctx.font='700 18px Fredoka, sans-serif';ctx.fillStyle='#fff';ctx.fillText('Hot paws ×2',W/2,18)}}
+
+function frame(now){const dt=Math.min(.05,(now-(frame.l||now))/1000);frame.l=now;clock+=dt;
+  if(state==='play'){timeLeft-=dt;if(timeLeft<=0&&!flying.some(f=>!f.done&&!f.gone)){ready=null;finish(score,false)}}
+  if(state==='play'&&timeLeft<=0)ready=null;
+  const spd=Math.min(2.6,.9+score*.045);phase+=dt*spd;
+  bowl.x=W/2+Math.sin(phase)*Math.max(0,W/2-bowl.w-22);bowl.y=H*.31;
+  catJoy=Math.max(0,catJoy-dt);catSad=Math.max(0,catSad-dt);
+  for(const f of flying){if(f.done||f.gone)continue;
+    if(f.fall){f.vy+=900*dt;f.x1+=f.vx*dt;f.y1+=f.vy*dt;f.fall+=dt;if(f.fall>1.4)f.gone=1;continue}
+    f.p+=dt/f.dur;if(f.p>=1){f.p=1;land(f)}}
+  flying=flying.filter(f=>!f.done&&!f.gone);
+  for(const p of pops){p.y-=40*dt;p.a-=dt*.9}pops=pops.filter(p=>p.a>0);
+
+  bg();
+  // flying fish behind the bowl when far (falling misses)
+  cat(bowl.x,bowl.y-16);bowlDraw(bowl.x,bowl.y,false);bowlDraw(bowl.x,bowl.y,true);
+  for(const f of flying){let x,y,s,r;
+    if(f.fall){x=f.x1;y=f.y1;s=.6;r=f.fall*8*Math.sign(f.vx)}
+    else{const e=f.p;x=f.x0+(f.x1-f.x0)*e;const yl=f.y0+(f.y1-f.y0)*e;y=yl-Math.sin(Math.PI*e)*f.arc;
+      s=1-.4*Math.min(1,Math.max(0,(f.y0-yl)/(f.y0-bowl.y)));r=-Math.PI/2+e*f.spin*6}
+    fishShape(x,y,s,r,f.golden)}
+  if(ready){const b=drag?0:Math.sin(clock*4)*4,s=Math.min(1,(clock-ready.born)/.15);fishShape(ready.x,ready.y+b,s*1.05,-Math.PI/2,ready.golden)}
+  if(hint&&state==='play'){ctx.globalAlpha=.55+.35*Math.sin(clock*5);ctx.fillStyle='#3b2a24';ctx.font='800 16px Nunito, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('Flick up!',W/2,H*.68);ctx.beginPath();ctx.moveTo(W/2,H*.6);ctx.lineTo(W/2-10,H*.63);ctx.lineTo(W/2+10,H*.63);ctx.fill();ctx.globalAlpha=1}
+  for(const p of pops){ctx.globalAlpha=Math.max(0,p.a);ctx.fillStyle=p.col;ctx.font='700 26px Fredoka, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.txt,p.x,p.y);ctx.globalAlpha=1}
+  if(state!=='menu')hudDraw();
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+/* ---- Clowder Party board mode (#board): one try, then the score goes back to the board ---- */
+if(location.hash.indexOf('#board')===0){
+  const _finish=finish;
+  finish=function(s,byCat){_finish(s,byCat);
+    const b=document.getElementById('rBtns');if(!b)return;
+    b.innerHTML='<button class="go" id="tbDone">Done →</button>';
+    document.getElementById('tbDone').onclick=()=>{try{parent.postMessage({type:'tabbygame',score:s},'*')}catch(e){}};
+    const r=document.getElementById('result');if(r)r.hidden=false};
+  const sk=document.getElementById('skip');if(sk)sk.hidden=true;
+  document.querySelectorAll('.note').forEach(n=>{if(/test|Prototype|tries/i.test(n.textContent))n.hidden=true});
+  const tn=document.getElementById('trynote');if(tn){tn.hidden=false;tn.textContent='Clowder Party · best of your 3 tries counts'}
+}
+}
+</script>
+</body>
+</html>

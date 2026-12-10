@@ -1,6 +1,6 @@
 // Tabby service worker — makes the site installable and lets it open offline.
 // Bump CACHE when you want every phone to drop its old copy.
-const CACHE = 'tabby-v2';
+const CACHE = 'tabby-v3';
 const CORE = [
   '/',
   '/manifest.webmanifest',
@@ -29,15 +29,20 @@ self.addEventListener('fetch', (event) => {
 
   // The app page itself: always try the network first so updates show up
   // right away, and fall back to the saved copy when there's no signal.
+  // Other pages (the Clowder Party board and its mini-games, which open inside the app) are
+  // saved under their own address, so they never replace the saved app page.
   if (req.mode === 'navigate') {
+    const isApp = url.origin === self.location.origin && (url.pathname === '/' || url.pathname === '/index.html');
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(isApp ? '/' : req, copy));
+          }
           return res;
         })
-        .catch(() => caches.match('/'))
+        .catch(() => (isApp ? caches.match('/') : caches.match(req)))
     );
     return;
   }
