@@ -378,12 +378,12 @@ async function gameTime(t){
     const pays=medal?({gold:C.gameGold,silver:C.gameSilver,bronze:C.gameBronze,none:C.gameNone}[medal])*(m.dbl?2:1):0;
     const v=await ask(`<h3>${G0.emoji} Round ${t.round}: ${G0.name}</h3><p>${G0.how}</p>
       <div class="tries">${Array.from({length:C.tries},(_,i)=>`<i class="${i<used?'used':''}"></i>`).join('')}</div>
-      <p class="sub" style="text-align:center">${left} of ${C.tries} tries left · best score counts · a try counts once you press Play${m.dbl?' · <b>double Treats!</b>':''}</p>
+      <p class="sub" style="text-align:center">${left} of ${C.tries} tries left · your best score counts · ${used?'stop whenever you like':'skip if you’re not feeling it'}${m.dbl?' · <b>double Treats!</b>':''}</p>
       ${best!=null?`<p style="text-align:center">Best: <b>${best}</b> <span class="medal m-${medal}">${medal==='none'?'no medal':medal}</span></p>`:''}
       <p class="sub" style="text-align:center">Gold ${C.gameGold} · Silver ${C.gameSilver} · Bronze ${C.gameBronze} · no medal ${C.gameNone} Treat${m.dbl?' (×2)':''}</p>`,
-      [left>0?{t:used?`Try again (${left} left)`:`Play ${G0.name}`,v:'play',c:'pri'}:null,
-       best!=null?{t:`Collect ${pays} 🍪 and end my turn`,v:'done',c:'ok'}:null,
-       best==null?{t:'Let my cat play (bronze at best)',v:'cat'}:null].filter(Boolean));
+      [best!=null?{t:left>0?`Keep my best · +${pays} 🍪`:`Collect +${pays} 🍪`,v:'done',c:'pri'}:null,
+       left>0?{t:used?`Try again (${left} left)`:`Play ${G0.name}`,v:'play',c:used?'':'pri'}:null,
+       best==null?{t:`Skip · my cat plays (1–${C.gameSilver*(m.dbl?2:1)} 🍪)`,v:'cat'}:null].filter(Boolean));
     if(v==='play'){const st=await rpc('party_game_start',{p_game:S.game.id});S.me.tries=st.tries;S.me.best=st.best;
       const s=await playGame(key);const r=await rpc('party_game_try',{p_game:S.game.id,p_score:s||0});S.me.tries=r.tries;S.me.best=r.best;continue}
     const r=await rpc('party_game_done',{p_game:S.game.id,p_cat:v==='cat'});
